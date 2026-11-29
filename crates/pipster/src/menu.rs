@@ -15,7 +15,7 @@ use crate::player_host::AppController;
 enum MenuAction {
     Open,
     NewPlayer,
-    PauseAll,
+    CloseAllWindows,
     CheckUpdates,
     OpenRecent(PathBuf),
     ClearRecent,
@@ -54,7 +54,7 @@ pub fn install(app: &Rc<AppController>) {
         true,
         Some(Accelerator::new(Modifiers::META, Code::KeyN)),
     );
-    let pause_all = MenuItem::new("Pause All", true, None);
+    let close_all_windows = MenuItem::new("Close All Windows", true, None);
     let check_updates = MenuItem::new("Check for Updates…", true, None);
 
     let mute_on_spawn = CheckMenuItem::new("Mute on Spawn", true, app.mute_on_spawn(), None);
@@ -66,7 +66,10 @@ pub fn install(app: &Rc<AppController>) {
         let mut map = actions.lock();
         map.insert(open.id().clone(), MenuAction::Open);
         map.insert(new_player.id().clone(), MenuAction::NewPlayer);
-        map.insert(pause_all.id().clone(), MenuAction::PauseAll);
+        map.insert(
+            close_all_windows.id().clone(),
+            MenuAction::CloseAllWindows,
+        );
         map.insert(check_updates.id().clone(), MenuAction::CheckUpdates);
         map.insert(mute_on_spawn.id().clone(), MenuAction::ToggleMuteOnSpawn);
         map.insert(always_on_top.id().clone(), MenuAction::ToggleAlwaysOnTop);
@@ -97,7 +100,7 @@ pub fn install(app: &Rc<AppController>) {
         &PredefinedMenuItem::separator(),
         &new_player,
         &PredefinedMenuItem::separator(),
-        &pause_all,
+        &close_all_windows,
     ]);
 
     let _ = menu.append_items(&[&app_menu, &file_menu]);
@@ -137,7 +140,7 @@ pub fn install(app: &Rc<AppController>) {
                 match action {
                     MenuAction::Open => app.open_files_dialog(),
                     MenuAction::NewPlayer => app.spawn_player(None),
-                    MenuAction::PauseAll => app.pause_all_public(),
+                    MenuAction::CloseAllWindows => app.close_all_windows_public(),
                     MenuAction::CheckUpdates => app.check_for_updates(true),
                     MenuAction::OpenRecent(path) => app.open_media(&path),
                     MenuAction::ClearRecent => app.clear_recent_public(),

@@ -162,14 +162,6 @@ impl AppController {
         main.set_playing_windows(self.pool.playing_count() as i32);
     }
 
-    pub fn pause_all_public(self: &Rc<Self>) {
-        self.pool.pause_all();
-        self.refresh_main_counters();
-        if let Some(main) = self.upgrade_main() {
-            main.set_status_text("Paused all players.".into());
-        }
-    }
-
     pub fn close_all_windows_public(self: &Rc<Self>) {
         self.pool.close_all();
         self.players.borrow_mut().clear();
