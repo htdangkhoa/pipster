@@ -66,10 +66,7 @@ pub fn install(app: &Rc<AppController>) {
         let mut map = actions.lock();
         map.insert(open.id().clone(), MenuAction::Open);
         map.insert(new_player.id().clone(), MenuAction::NewPlayer);
-        map.insert(
-            close_all_windows.id().clone(),
-            MenuAction::CloseAllWindows,
-        );
+        map.insert(close_all_windows.id().clone(), MenuAction::CloseAllWindows);
         map.insert(check_updates.id().clone(), MenuAction::CheckUpdates);
         map.insert(mute_on_spawn.id().clone(), MenuAction::ToggleMuteOnSpawn);
         map.insert(always_on_top.id().clone(), MenuAction::ToggleAlwaysOnTop);
