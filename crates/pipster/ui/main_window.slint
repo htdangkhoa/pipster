@@ -4,19 +4,16 @@ import { Button, VerticalBox, HorizontalBox } from "std-widgets.slint";
 export component MainWindow inherits Window {
     title: "Pipster";
     preferred-width: 420px;
-    preferred-height: 380px;
+    preferred-height: 260px;
     background: root.drop-hover ? #1a2a3d : Theme.bg;
 
-    in-out property <bool> mute-on-spawn: true;
-    in-out property <bool> always-on-top-default: true;
-    in-out property <string> status-text: "Open or drop videos to spawn floating mpv PiP windows.";
+    in-out property <string> status-text: "Open or drop video/image files to spawn floating PiP windows.";
     in-out property <int> open-windows: 0;
     in-out property <int> playing-windows: 0;
     in-out property <bool> drop-hover: false;
 
     callback open-files();
-    callback apply-prefs(bool, bool);
-    callback pause-all();
+    callback close-all-windows();
     callback new-empty-player();
 
     forward-focus: key-handler;
@@ -53,13 +50,13 @@ export component MainWindow inherits Window {
             }
 
             Rectangle {
-                height: 48px;
+                height: 92px;
                 background: root.drop-hover ? #3d8bfd44 : Theme.bg-elevated;
                 border-radius: Theme.radius;
                 border-width: 1.5px;
                 border-color: root.drop-hover ? Theme.accent : Theme.fg-muted;
                 Text {
-                    text: root.drop-hover ? "Release to open" : "Drop video files here";
+                    text: root.drop-hover ? "Release to open" : "Drop video or image files here";
                     color: root.drop-hover ? Theme.accent : Theme.fg-muted;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -77,8 +74,8 @@ export component MainWindow inherits Window {
                     clicked => { root.open-files(); }
                 }
                 Button {
-                    text: "Pause all";
-                    clicked => { root.pause-all(); }
+                    text: "Close all windows";
+                    clicked => { root.close-all-windows(); }
                 }
             }
 
@@ -93,36 +90,6 @@ export component MainWindow inherits Window {
                 text: "Windows: \{root.open-windows}  ·  Playing: \{root.playing-windows}";
                 color: Theme.fg;
                 font-size: 12px;
-            }
-
-            Text {
-                text: "Preferences";
-                color: Theme.fg;
-                font-size: 16px;
-                font-weight: 600;
-            }
-
-            HorizontalBox {
-                Text { text: "Mute on spawn"; color: Theme.fg-muted; vertical-alignment: center; }
-                Button {
-                    text: root.mute-on-spawn ? "On" : "Off";
-                    clicked => { root.mute-on-spawn = !root.mute-on-spawn; }
-                }
-            }
-
-            HorizontalBox {
-                Text { text: "Always on top"; color: Theme.fg-muted; vertical-alignment: center; }
-                Button {
-                    text: root.always-on-top-default ? "On" : "Off";
-                    clicked => { root.always-on-top-default = !root.always-on-top-default; }
-                }
-            }
-
-            Button {
-                text: "Save preferences";
-                clicked => {
-                    root.apply-prefs(root.mute-on-spawn, root.always-on-top-default);
-                }
             }
         }
     }

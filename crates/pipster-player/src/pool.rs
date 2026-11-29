@@ -156,6 +156,12 @@ impl PlayerCorePool {
         }
     }
 
+    pub fn close_all(&self) {
+        let mut inner = self.inner.lock();
+        inner.active.clear();
+        inner.pooled.clear();
+    }
+
     pub fn enforce_cap(&self) {
         let mut inner = self.inner.lock();
         let max = inner.governor.config().max_active;

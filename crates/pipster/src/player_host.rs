@@ -74,25 +74,8 @@ impl AppController {
         });
 
         let this = Rc::clone(self);
-        main.on_apply_prefs(move |mute, aot| {
-            {
-                let mut prefs = this.prefs.borrow_mut();
-                prefs.governor.mute_on_spawn = mute;
-                prefs.governor.always_on_top_default = aot;
-                prefs.governor.max_active = pipster_governor::UNLIMITED_ACTIVE;
-                prefs.governor.pause_oldest_when_over_cap = false;
-                this.pool.set_governor_config(prefs.governor.clone());
-                prefs::save(&prefs);
-            }
-            if let Some(main) = this.upgrade_main() {
-                main.set_status_text("Preferences saved.".into());
-                this.sync_main_ui(&main);
-            }
-        });
-
-        let this = Rc::clone(self);
-        main.on_pause_all(move || {
-            this.pause_all_public();
+        main.on_close_all_windows(move || {
+            this.close_all_windows_public();
         });
 
         let this = Rc::clone(self);
@@ -112,11 +95,47 @@ impl AppController {
     }
 
     fn sync_main_ui(&self, main: &MainWindow) {
-        let prefs = self.prefs.borrow();
-        main.set_mute_on_spawn(prefs.governor.mute_on_spawn);
-        main.set_always_on_top_default(prefs.governor.always_on_top_default);
-        drop(prefs);
         self.refresh_main_counters_on(main);
+    }
+
+    pub fn mute_on_spawn(&self) -> bool {
+        self.prefs.borrow().governor.mute_on_spawn
+    }
+
+    pub fn always_on_top_default(&self) -> bool {
+        self.prefs.borrow().governor.always_on_top_default
+    }
+
+    pub fn set_mute_on_spawn(self: &Rc<Self>, mute: bool) {
+        {
+            let mut prefs = self.prefs.borrow_mut();
+            prefs.governor.mute_on_spawn = mute;
+            prefs.governor.max_active = pipster_governor::UNLIMITED_ACTIVE;
+            prefs.governor.pause_oldest_when_over_cap = false;
+            self.pool.set_governor_config(prefs.governor.clone());
+            prefs::save(&prefs);
+        }
+        menu::sync_pref_checks(self);
+        if let Some(main) = self.upgrade_main() {
+            let label = if mute { "On" } else { "Off" };
+            main.set_status_text(format!("Mute on spawn: {label}.").into());
+        }
+    }
+
+    pub fn set_always_on_top_default(self: &Rc<Self>, always_on_top: bool) {
+        {
+            let mut prefs = self.prefs.borrow_mut();
+            prefs.governor.always_on_top_default = always_on_top;
+            prefs.governor.max_active = pipster_governor::UNLIMITED_ACTIVE;
+            prefs.governor.pause_oldest_when_over_cap = false;
+            self.pool.set_governor_config(prefs.governor.clone());
+            prefs::save(&prefs);
+        }
+        menu::sync_pref_checks(self);
+        if let Some(main) = self.upgrade_main() {
+            let label = if always_on_top { "On" } else { "Off" };
+            main.set_status_text(format!("Always on top: {label}.").into());
+        }
     }
 
     pub fn recent_paths(&self) -> Vec<PathBuf> {
@@ -148,6 +167,22 @@ impl AppController {
         self.refresh_main_counters();
         if let Some(main) = self.upgrade_main() {
             main.set_status_text("Paused all players.".into());
+        }
+    }
+
+    pub fn close_all_windows_public(self: &Rc<Self>) {
+        self.pool.close_all();
+        self.players.borrow_mut().clear();
+        #[cfg(target_os = "macos")]
+        {
+            let mut windows = self.image_windows.borrow_mut();
+            for win in windows.drain(..) {
+                win.window.close();
+            }
+        }
+        self.refresh_main_counters();
+        if let Some(main) = self.upgrade_main() {
+            main.set_status_text("Closed all windows.".into());
         }
     }
 

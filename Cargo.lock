@@ -3492,6 +3492,7 @@ name = "pipster"
 version = "0.2.0"
 dependencies = [
  "directories",
+ "i-slint-backend-winit",
  "muda",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",

@@ -28,6 +28,9 @@ ureq = { version = "2.12", default-features = true, features = ["tls"] }
 semver = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Own the winit backend so we can disable Slint's default macOS menu bar
+# (it re-applies on every window activation and wipes our muda menu).
+i-slint-backend-winit = { version = "1.19", default-features = false, features = ["muda"] }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = [
     "NSArray",

@@ -1,5 +1,7 @@
 use muda::accelerator::{Accelerator, Code, Modifiers};
-use muda::{AboutMetadata, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu};
+use muda::{
+    AboutMetadata, CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
+};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,6 +19,8 @@ enum MenuAction {
     CheckUpdates,
     OpenRecent(PathBuf),
     ClearRecent,
+    ToggleMuteOnSpawn,
+    ToggleAlwaysOnTop,
 }
 
 /// Action map is shared with the muda event thread (`Send`). Submenu/Menu stay
@@ -24,9 +28,9 @@ enum MenuAction {
 type ActionMap = Arc<Mutex<HashMap<MenuId, MenuAction>>>;
 
 struct MenuUi {
-    /// Must outlive the process: dropping `Menu` calls `setMainMenu(None)`.
-    menu: &'static Menu,
     recent_submenu: Submenu,
+    mute_on_spawn: CheckMenuItem,
+    always_on_top: CheckMenuItem,
     actions: ActionMap,
 }
 
@@ -53,6 +57,10 @@ pub fn install(app: &Rc<AppController>) {
     let pause_all = MenuItem::new("Pause All", true, None);
     let check_updates = MenuItem::new("Check for Updates…", true, None);
 
+    let mute_on_spawn = CheckMenuItem::new("Mute on Spawn", true, app.mute_on_spawn(), None);
+    let always_on_top =
+        CheckMenuItem::new("Always on Top", true, app.always_on_top_default(), None);
+
     let actions: ActionMap = Arc::new(Mutex::new(HashMap::new()));
     {
         let mut map = actions.lock();
@@ -60,6 +68,8 @@ pub fn install(app: &Rc<AppController>) {
         map.insert(new_player.id().clone(), MenuAction::NewPlayer);
         map.insert(pause_all.id().clone(), MenuAction::PauseAll);
         map.insert(check_updates.id().clone(), MenuAction::CheckUpdates);
+        map.insert(mute_on_spawn.id().clone(), MenuAction::ToggleMuteOnSpawn);
+        map.insert(always_on_top.id().clone(), MenuAction::ToggleAlwaysOnTop);
     }
 
     let _ = app_menu.append_items(&[
@@ -74,6 +84,9 @@ pub fn install(app: &Rc<AppController>) {
         ),
         &PredefinedMenuItem::separator(),
         &check_updates,
+        &PredefinedMenuItem::separator(),
+        &mute_on_spawn,
+        &always_on_top,
         &PredefinedMenuItem::separator(),
         &PredefinedMenuItem::quit(None),
     ]);
@@ -98,35 +111,13 @@ pub fn install(app: &Rc<AppController>) {
 
     MENU_UI.with(|slot| {
         *slot.borrow_mut() = Some(MenuUi {
-            menu,
             recent_submenu,
+            mute_on_spawn,
+            always_on_top,
             actions: Arc::clone(&actions),
         });
     });
     refresh_recent(app);
-
-    // Slint's winit backend may install its own default muda bar when the
-    // window becomes active — re-assert ours for a short window after launch.
-    #[cfg(target_os = "macos")]
-    {
-        let reapply = Box::leak(Box::new(slint::Timer::default()));
-        let ticks = Box::leak(Box::new(0u32));
-        reapply.start(
-            slint::TimerMode::Repeated,
-            std::time::Duration::from_millis(100),
-            || {
-                MENU_UI.with(|slot| {
-                    if let Some(ui) = slot.borrow().as_ref() {
-                        ui.menu.init_for_nsapp();
-                    }
-                });
-                *ticks += 1;
-                if *ticks >= 30 {
-                    reapply.stop();
-                }
-            },
-        );
-    }
 
     let (tx, rx): (Sender<MenuAction>, Receiver<MenuAction>) = mpsc::channel();
     let map = Arc::clone(&actions);
@@ -150,10 +141,26 @@ pub fn install(app: &Rc<AppController>) {
                     MenuAction::CheckUpdates => app.check_for_updates(true),
                     MenuAction::OpenRecent(path) => app.open_media(&path),
                     MenuAction::ClearRecent => app.clear_recent_public(),
+                    MenuAction::ToggleMuteOnSpawn => {
+                        if let Some(checked) = pref_check_state(|ui| ui.mute_on_spawn.is_checked())
+                        {
+                            app.set_mute_on_spawn(checked);
+                        }
+                    }
+                    MenuAction::ToggleAlwaysOnTop => {
+                        if let Some(checked) = pref_check_state(|ui| ui.always_on_top.is_checked())
+                        {
+                            app.set_always_on_top_default(checked);
+                        }
+                    }
                 }
             }
         },
     );
+}
+
+fn pref_check_state(f: impl FnOnce(&MenuUi) -> bool) -> Option<bool> {
+    MENU_UI.with(|slot| slot.borrow().as_ref().map(f))
 }
 
 pub fn refresh_recent(app: &AppController) {
@@ -191,5 +198,14 @@ pub fn refresh_recent(app: &AppController) {
         let clear = MenuItem::new("Clear Menu", has_recent, None);
         actions.insert(clear.id().clone(), MenuAction::ClearRecent);
         let _ = ui.recent_submenu.append(&clear);
+    });
+}
+
+pub fn sync_pref_checks(app: &AppController) {
+    MENU_UI.with(|slot| {
+        if let Some(ui) = slot.borrow().as_ref() {
+            ui.mute_on_spawn.set_checked(app.mute_on_spawn());
+            ui.always_on_top.set_checked(app.always_on_top_default());
+        }
     });
 }

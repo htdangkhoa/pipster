@@ -40,6 +40,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
+    install_platform()?;
+
     let prefs = AppPrefs::load_or_default();
     let app = AppController::new(prefs, metrics);
 
@@ -60,6 +62,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     schedule_startup_update_check(&app);
 
     slint::run_event_loop()?;
+    Ok(())
+}
+
+/// Install the winit backend ourselves on macOS so we can disable Slint's
+/// default menu bar. That bar re-applies `init_for_nsapp` on every window
+/// activation and would otherwise wipe Pipster's custom muda menu.
+fn install_platform() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(target_os = "macos")]
+    {
+        let backend = i_slint_backend_winit::Backend::builder()
+            .with_default_menu_bar(false)
+            .build()?;
+        slint::platform::set_platform(Box::new(backend))?;
+    }
     Ok(())
 }
 
