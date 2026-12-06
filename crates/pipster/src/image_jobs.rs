@@ -13,7 +13,6 @@ pub enum ImageJobEvent {
         source: PathBuf,
         root: PathBuf,
         meta: PyramidMeta,
-        always_on_top: bool,
     },
     PyramidComplete {
         root: PathBuf,
@@ -37,7 +36,7 @@ pub fn take() -> Vec<ImageJobEvent> {
     std::mem::take(&mut *queue().lock())
 }
 
-pub fn start_open(source: PathBuf, always_on_top: bool) {
+pub fn start_open(source: PathBuf) {
     std::thread::spawn(
         move || match pipster_image::ensure_pyramid_overview(&source) {
             Ok((root, meta)) => {
@@ -47,7 +46,6 @@ pub fn start_open(source: PathBuf, always_on_top: bool) {
                     source,
                     root,
                     meta,
-                    always_on_top,
                 });
                 match pipster_image::continue_pyramid_build(&source_for_build, &root_for_build) {
                     Ok(meta) => push(ImageJobEvent::PyramidComplete {

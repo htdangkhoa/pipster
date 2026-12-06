@@ -12,8 +12,8 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::Bool;
 use objc2::{define_class, msg_send, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSCompositingOperation, NSEvent, NSEventModifierFlags,
-    NSFloatingWindowLevel, NSImage, NSScreen, NSView, NSWindow, NSWindowStyleMask,
+    NSBackingStoreType, NSColor, NSCompositingOperation, NSEvent, NSEventModifierFlags, NSImage,
+    NSScreen, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use pipster_image::PyramidMeta;
@@ -466,7 +466,6 @@ pub fn open_tiled_window(
     source: PathBuf,
     pyramid_root: PathBuf,
     meta: PyramidMeta,
-    always_on_top: bool,
 ) -> Result<ImageWindow, String> {
     let mtm = MainThreadMarker::new().ok_or("image viewer requires main thread")?;
 
@@ -506,9 +505,6 @@ pub fn open_tiled_window(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Image".into());
-    if always_on_top {
-        window.setLevel(NSFloatingWindowLevel);
-    }
     unsafe { window.setReleasedWhenClosed(false) };
 
     let content_frame = window

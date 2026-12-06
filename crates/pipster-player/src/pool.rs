@@ -61,7 +61,6 @@ impl PlayerCorePool {
     pub fn acquire(&self) -> Result<(PlayerId, CapDecision), MpvSessionError> {
         let mut inner = self.inner.lock();
         let mute = inner.governor.mute_on_spawn();
-        let aot = inner.governor.always_on_top_default();
 
         let playing: Vec<(usize, _)> = inner
             .active
@@ -90,10 +89,10 @@ impl PlayerCorePool {
         }
 
         let core = if let Some(mut recycled) = inner.pooled.pop_front() {
-            recycled.revive_from_pool(mute, aot);
+            recycled.revive_from_pool(mute);
             recycled
         } else {
-            PlayerCore::create(&inner.profile, mute, aot)?
+            PlayerCore::create(&inner.profile, mute)?
         };
 
         let id = core.id();

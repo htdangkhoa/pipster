@@ -6,14 +6,12 @@ export component PlayerWindow inherits Window {
     preferred-width: 480px;
     preferred-height: 300px;
     background: #000000;
-    always-on-top: true;
     no-frame: root.borderless;
 
     in-out property <string> title-text: "Pipster Player";
     in-out property <string> path-label: "";
     in-out property <bool> paused: true;
     in-out property <bool> muted: true;
-    in-out property <bool> pinned: true;
     in-out property <bool> borderless: false;
     in-out property <bool> show-controls: true;
     in-out property <float> position: 0.0;
@@ -22,15 +20,10 @@ export component PlayerWindow inherits Window {
 
     callback toggle-pause();
     callback toggle-mute();
-    callback toggle-always-on-top();
     callback toggle-borderless();
     callback seek(float);
     callback close-requested();
     callback open-file();
-
-    changed pinned => {
-        root.always-on-top = root.pinned;
-    }
 
     forward-focus: key-handler;
 
@@ -115,10 +108,6 @@ export component PlayerWindow inherits Window {
                         Button {
                             text: root.muted ? "Unmute" : "Mute";
                             clicked => { root.toggle-mute(); }
-                        }
-                        Button {
-                            text: root.pinned ? "Pinned" : "Pin";
-                            clicked => { root.toggle-always-on-top(); }
                         }
                         Button {
                             text: root.borderless ? "Frame" : "Chrome";

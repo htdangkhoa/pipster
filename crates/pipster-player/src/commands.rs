@@ -11,7 +11,6 @@ pub enum PlayerCommand {
     SetVolume(i64),
     Stop,
     Close,
-    SetAlwaysOnTop(bool),
 }
 
 #[derive(Debug, Clone)]

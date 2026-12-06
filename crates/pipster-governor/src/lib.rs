@@ -13,8 +13,6 @@ pub struct GovernorConfig {
     pub max_active: usize,
     /// Mute newly spawned windows by default.
     pub mute_on_spawn: bool,
-    /// Keep floating player windows always-on-top by default.
-    pub always_on_top_default: bool,
     /// When over cap, pause the oldest playing core instead of rejecting spawn.
     #[serde(default)]
     pub pause_oldest_when_over_cap: bool,
@@ -29,7 +27,6 @@ impl Default for GovernorConfig {
         Self {
             max_active: UNLIMITED_ACTIVE,
             mute_on_spawn: true,
-            always_on_top_default: true,
             pause_oldest_when_over_cap: false,
         }
     }
@@ -98,10 +95,6 @@ impl ResourceGovernor {
 
     pub fn mute_on_spawn(&self) -> bool {
         self.config.mute_on_spawn
-    }
-
-    pub fn always_on_top_default(&self) -> bool {
-        self.config.always_on_top_default
     }
 }
 

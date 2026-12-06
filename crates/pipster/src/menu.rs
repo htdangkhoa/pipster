@@ -20,7 +20,6 @@ enum MenuAction {
     OpenRecent(PathBuf),
     ClearRecent,
     ToggleMuteOnSpawn,
-    ToggleAlwaysOnTop,
 }
 
 /// Action map is shared with the muda event thread (`Send`). Submenu/Menu stay
@@ -30,7 +29,6 @@ type ActionMap = Arc<Mutex<HashMap<MenuId, MenuAction>>>;
 struct MenuUi {
     recent_submenu: Submenu,
     mute_on_spawn: CheckMenuItem,
-    always_on_top: CheckMenuItem,
     actions: ActionMap,
 }
 
@@ -58,8 +56,6 @@ pub fn install(app: &Rc<AppController>) {
     let check_updates = MenuItem::new("Check for Updates…", true, None);
 
     let mute_on_spawn = CheckMenuItem::new("Mute on Spawn", true, app.mute_on_spawn(), None);
-    let always_on_top =
-        CheckMenuItem::new("Always on Top", true, app.always_on_top_default(), None);
 
     let actions: ActionMap = Arc::new(Mutex::new(HashMap::new()));
     {
@@ -69,7 +65,6 @@ pub fn install(app: &Rc<AppController>) {
         map.insert(close_all_windows.id().clone(), MenuAction::CloseAllWindows);
         map.insert(check_updates.id().clone(), MenuAction::CheckUpdates);
         map.insert(mute_on_spawn.id().clone(), MenuAction::ToggleMuteOnSpawn);
-        map.insert(always_on_top.id().clone(), MenuAction::ToggleAlwaysOnTop);
     }
 
     let _ = app_menu.append_items(&[
@@ -86,7 +81,6 @@ pub fn install(app: &Rc<AppController>) {
         &check_updates,
         &PredefinedMenuItem::separator(),
         &mute_on_spawn,
-        &always_on_top,
         &PredefinedMenuItem::separator(),
         &PredefinedMenuItem::quit(None),
     ]);
@@ -113,7 +107,6 @@ pub fn install(app: &Rc<AppController>) {
         *slot.borrow_mut() = Some(MenuUi {
             recent_submenu,
             mute_on_spawn,
-            always_on_top,
             actions: Arc::clone(&actions),
         });
     });
@@ -145,12 +138,6 @@ pub fn install(app: &Rc<AppController>) {
                         if let Some(checked) = pref_check_state(|ui| ui.mute_on_spawn.is_checked())
                         {
                             app.set_mute_on_spawn(checked);
-                        }
-                    }
-                    MenuAction::ToggleAlwaysOnTop => {
-                        if let Some(checked) = pref_check_state(|ui| ui.always_on_top.is_checked())
-                        {
-                            app.set_always_on_top_default(checked);
                         }
                     }
                 }
@@ -205,7 +192,6 @@ pub fn sync_pref_checks(app: &AppController) {
     MENU_UI.with(|slot| {
         if let Some(ui) = slot.borrow().as_ref() {
             ui.mute_on_spawn.set_checked(app.mute_on_spawn());
-            ui.always_on_top.set_checked(app.always_on_top_default());
         }
     });
 }

@@ -33,12 +33,8 @@ pub struct MpvProcess {
 }
 
 impl MpvProcess {
-    pub fn spawn(
-        profile: &MpvLowRamProfile,
-        ontop: bool,
-        mute: bool,
-    ) -> Result<Self, MpvSessionError> {
-        let mpv = which_mpv()?;
+    pub fn spawn(profile: &MpvLowRamProfile, mute: bool) -> Result<Self, MpvSessionError> {
+        let mpv = resolve_mpv()?;
         let ipc_path = std::env::temp_dir().join(format!("pipster-mpv-{}.sock", Uuid::new_v4()));
         let _ = fs::remove_file(&ipc_path);
 
@@ -75,9 +71,6 @@ impl MpvProcess {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
 
-        if ontop {
-            cmd.arg("--ontop");
-        }
         if mute {
             cmd.arg("--mute=yes");
         }
@@ -137,18 +130,29 @@ impl Drop for MpvProcess {
     }
 }
 
-fn which_mpv() -> Result<PathBuf, MpvSessionError> {
-    for candidate in ["/opt/homebrew/bin/mpv", "/usr/local/bin/mpv", "mpv"] {
+/// Locate a usable `mpv` binary (Homebrew paths, then `$PATH`).
+pub fn resolve_mpv() -> Result<PathBuf, MpvSessionError> {
+    for candidate in ["/opt/homebrew/bin/mpv", "/usr/local/bin/mpv"] {
         let path = PathBuf::from(candidate);
-        if candidate == "mpv" {
-            // Rely on PATH via Command; existence checked at spawn.
-            return Ok(path);
-        }
-        if path.exists() {
+        if path.is_file() {
             return Ok(path);
         }
     }
+    if let Some(path) = find_in_path("mpv") {
+        return Ok(path);
+    }
     Err(MpvSessionError::MpvMissing)
+}
+
+fn find_in_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path) {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
 }
 
 fn wait_for_socket(path: &Path, timeout: Duration) -> Result<(), MpvSessionError> {

@@ -5,7 +5,7 @@ Lightweight desktop **multi-window PiP** video player for macOS (MVP).
 - **UI:** Rust + Slint (library / prefs window — no Chromium)
 - **Playback:** Homebrew **mpv** as one OS process per floating window, controlled via JSON IPC
 - **Formats:** video (anything mpv plays) plus images (JPEG/PNG/HEIC/TIFF/WebP/BMP). Huge images open in a tiled floating viewer (pinch to zoom / pan) built from an ImageIO tile pyramid so RAM stays low.
-- **Prefs:** mute-on-spawn; always-on-top (no window limit)
+- **Prefs:** mute-on-spawn (no window limit)
 - **Open:** dialog, drag-and-drop onto the main window, CLI args, and Finder **Open With** (`.app`)
 
 > Why subprocesses? Embedding `libmpv` in the same process as Slint’s OpenGL stack
@@ -32,12 +32,12 @@ cargo run -p pipster --release -- --metrics
 
 ## Usage
 
-- **Open…** / **⌘O** — each file opens in a new always-on-top **mpv** window (muted by default)
+- **Open…** / **⌘O** — each file opens in a new **mpv** window (muted by default)
 - **Drag & drop** video files onto the Pipster window
 - **Open With** — package the `.app`, then right-click a video in Finder → Open With → Pipster
 - **⌘N** — idle mpv window
 - **Pause all** — pauses every active player via IPC
-- Prefs: mute-on-spawn, always-on-top (saved under Application Support)
+- Prefs: mute-on-spawn (saved under Application Support)
 
 Close an mpv window with its normal window controls; Pipster reaps dead processes.
 

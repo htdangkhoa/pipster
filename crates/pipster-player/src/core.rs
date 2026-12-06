@@ -31,25 +31,19 @@ pub struct PlayerCore {
     state: CoreState,
     path: Option<PathBuf>,
     muted: bool,
-    always_on_top: bool,
     playing_since: Option<Instant>,
     last_activity: Instant,
 }
 
 impl PlayerCore {
-    pub fn create(
-        profile: &MpvLowRamProfile,
-        mute: bool,
-        always_on_top: bool,
-    ) -> Result<Self, MpvSessionError> {
-        let proc = MpvProcess::spawn(profile, always_on_top, mute)?;
+    pub fn create(profile: &MpvLowRamProfile, mute: bool) -> Result<Self, MpvSessionError> {
+        let proc = MpvProcess::spawn(profile, mute)?;
         Ok(Self {
             id: PlayerId::new(),
             proc,
             state: CoreState::Idle,
             path: None,
             muted: mute,
-            always_on_top,
             playing_since: None,
             last_activity: Instant::now(),
         })
@@ -69,17 +63,6 @@ impl PlayerCore {
 
     pub fn muted(&self) -> bool {
         self.muted
-    }
-
-    pub fn always_on_top(&self) -> bool {
-        self.always_on_top
-    }
-
-    pub fn set_always_on_top(&mut self, on: bool) {
-        self.always_on_top = on;
-        let _ = self
-            .proc
-            .set_property("ontop", if on { "yes" } else { "no" });
     }
 
     pub fn playing_since(&self) -> Option<Instant> {
@@ -113,7 +96,6 @@ impl PlayerCore {
             }
             PlayerCommand::Stop => self.stop()?,
             PlayerCommand::Close => self.stop()?,
-            PlayerCommand::SetAlwaysOnTop(on) => self.set_always_on_top(on),
         }
         Ok(())
     }
@@ -175,16 +157,14 @@ impl PlayerCore {
         self.path = None;
     }
 
-    /// Recycled cores keep the same OS process; just reset metadata + mute/ontop.
-    pub fn revive_from_pool(&mut self, mute: bool, always_on_top: bool) {
+    /// Recycled cores keep the same OS process; just reset metadata + mute.
+    pub fn revive_from_pool(&mut self, mute: bool) {
         self.id = PlayerId::new();
         self.state = CoreState::Idle;
         self.muted = mute;
-        self.always_on_top = always_on_top;
         self.playing_since = None;
         self.last_activity = Instant::now();
         let _ = self.set_muted(mute);
-        self.set_always_on_top(always_on_top);
     }
 
     pub fn idle_for(&self) -> Duration {

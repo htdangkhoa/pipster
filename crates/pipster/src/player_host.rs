@@ -95,15 +95,25 @@ impl AppController {
     }
 
     fn sync_main_ui(&self, main: &MainWindow) {
+        self.refresh_mpv_status_on(main);
         self.refresh_main_counters_on(main);
+    }
+
+    fn refresh_mpv_status_on(&self, main: &MainWindow) {
+        match pipster_player::resolve_mpv() {
+            Ok(path) => {
+                main.set_mpv_ok(true);
+                main.set_mpv_status(format!("mpv: ready ({})", path.display()).into());
+            }
+            Err(_) => {
+                main.set_mpv_ok(false);
+                main.set_mpv_status("mpv not found — install with: brew install mpv".into());
+            }
+        }
     }
 
     pub fn mute_on_spawn(&self) -> bool {
         self.prefs.borrow().governor.mute_on_spawn
-    }
-
-    pub fn always_on_top_default(&self) -> bool {
-        self.prefs.borrow().governor.always_on_top_default
     }
 
     pub fn set_mute_on_spawn(self: &Rc<Self>, mute: bool) {
@@ -119,22 +129,6 @@ impl AppController {
         if let Some(main) = self.upgrade_main() {
             let label = if mute { "On" } else { "Off" };
             main.set_status_text(format!("Mute on spawn: {label}.").into());
-        }
-    }
-
-    pub fn set_always_on_top_default(self: &Rc<Self>, always_on_top: bool) {
-        {
-            let mut prefs = self.prefs.borrow_mut();
-            prefs.governor.always_on_top_default = always_on_top;
-            prefs.governor.max_active = pipster_governor::UNLIMITED_ACTIVE;
-            prefs.governor.pause_oldest_when_over_cap = false;
-            self.pool.set_governor_config(prefs.governor.clone());
-            prefs::save(&prefs);
-        }
-        menu::sync_pref_checks(self);
-        if let Some(main) = self.upgrade_main() {
-            let label = if always_on_top { "On" } else { "Off" };
-            main.set_status_text(format!("Always on top: {label}.").into());
         }
     }
 
@@ -258,8 +252,7 @@ impl AppController {
         if let Some(main) = self.upgrade_main() {
             main.set_status_text("Preparing image tiles…".into());
         }
-        let always_on_top = self.prefs.borrow().governor.always_on_top_default;
-        crate::image_jobs::start_open(path.to_path_buf(), always_on_top);
+        crate::image_jobs::start_open(path.to_path_buf());
     }
 
     #[cfg(target_os = "macos")]
@@ -271,13 +264,7 @@ impl AppController {
                     source,
                     root,
                     meta,
-                    always_on_top,
-                } => match crate::image_viewer::open_tiled_window(
-                    source.clone(),
-                    root,
-                    meta,
-                    always_on_top,
-                ) {
+                } => match crate::image_viewer::open_tiled_window(source.clone(), root, meta) {
                     Ok(win) => {
                         self.prefs.borrow_mut().push_recent(source.clone());
                         prefs::save(&self.prefs.borrow());
@@ -355,7 +342,6 @@ impl AppController {
         {
             let prefs = self.prefs.borrow();
             let _ = self.pool.with_core_mut(id, |c| {
-                c.set_always_on_top(prefs.governor.always_on_top_default);
                 let _ = c.set_muted(prefs.governor.mute_on_spawn);
             });
         }

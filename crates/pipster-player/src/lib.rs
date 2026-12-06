@@ -11,4 +11,4 @@ pub use pipster_governor::{
     CapDecision, CoreState, GovernorConfig, MpvLowRamProfile, ResourceGovernor,
 };
 pub use pool::PlayerCorePool;
-pub use session::MpvSessionError;
+pub use session::{resolve_mpv, MpvSessionError};
