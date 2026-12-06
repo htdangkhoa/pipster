@@ -52,6 +52,8 @@ pub fn install(app: &Rc<AppController>) {
         true,
         Some(Accelerator::new(Modifiers::META, Code::KeyN)),
     );
+    // System Close (⌘W) → performClose: on the key window (image PiP / main).
+    let close_window = PredefinedMenuItem::close_window(None);
     let close_all_windows = MenuItem::new("Close All Windows", true, None);
     let check_updates = MenuItem::new("Check for Updates…", true, None);
 
@@ -91,6 +93,7 @@ pub fn install(app: &Rc<AppController>) {
         &PredefinedMenuItem::separator(),
         &new_player,
         &PredefinedMenuItem::separator(),
+        &close_window,
         &close_all_windows,
     ]);
 

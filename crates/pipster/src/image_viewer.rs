@@ -59,6 +59,8 @@ impl Default for ViewIvars {
 const KEY_EQUAL: u16 = 24;
 const KEY_MINUS: u16 = 27;
 const KEY_0: u16 = 29;
+const KEY_W: u16 = 13;
+const KEY_ESCAPE: u16 = 53;
 const KEY_KEYPAD_PLUS: u16 = 69;
 const KEY_KEYPAD_MINUS: u16 = 78;
 const KEY_KEYPAD_0: u16 = 82;
@@ -236,7 +238,7 @@ define_class!(
 
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
-            if self.handle_zoom_key(event) {
+            if self.handle_close_key(event) || self.handle_zoom_key(event) {
                 return;
             }
             let _: () = unsafe { msg_send![super(self), keyDown: event] };
@@ -244,7 +246,7 @@ define_class!(
 
         #[unsafe(method(performKeyEquivalent:))]
         fn perform_key_equivalent(&self, event: &NSEvent) -> Bool {
-            if self.handle_zoom_key(event) {
+            if self.handle_close_key(event) || self.handle_zoom_key(event) {
                 return Bool::YES;
             }
             unsafe { msg_send![super(self), performKeyEquivalent: event] }
@@ -369,6 +371,26 @@ impl PipsterImageContentView {
         self.clamp_pan();
         self.setNeedsDisplay(true);
         self.update_title();
+    }
+
+    fn handle_close_key(&self, event: &NSEvent) -> bool {
+        let code = event.keyCode();
+        let flags = event.modifierFlags();
+        let cmd = flags.contains(NSEventModifierFlags::Command);
+        let chars = event
+            .charactersIgnoringModifiers()
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        let cmd_w = cmd && (code == KEY_W || chars.eq_ignore_ascii_case("w"));
+        let escape = code == KEY_ESCAPE;
+
+        if !(cmd_w || escape) {
+            return false;
+        }
+        if let Some(window) = self.window() {
+            window.performClose(None);
+        }
+        true
     }
 
     fn handle_zoom_key(&self, event: &NSEvent) -> bool {

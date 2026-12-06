@@ -15,7 +15,8 @@ const VIDEO_EXTENSIONS: &[&str] = &[
 ];
 
 const IMAGE_EXTENSIONS: &[&str] = &[
-    "jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "webp", "bmp",
+    "jpg", "jpeg", "jpe", "jfif", "png", "heic", "heif", "tif", "tiff", "webp", "bmp", "avif",
+    "gif",
 ];
 
 fn media_extensions() -> Vec<&'static str> {
@@ -203,9 +204,10 @@ impl AppController {
         }
     }
 
-    /// Open a video or image path with size-tiered image handling.
+    /// Open a video or image path. Images always use the zoomable viewer on macOS
+    /// (mpv stills have no pan/zoom UX).
     pub fn open_media(self: &Rc<Self>, path: &Path) {
-        if is_probably_image(path) {
+        if looks_like_image(path) {
             self.open_image(path);
         } else {
             self.spawn_player(Some(path));
@@ -213,25 +215,27 @@ impl AppController {
     }
 
     fn open_image(self: &Rc<Self>, path: &Path) {
-        let info = match pipster_image::probe(path) {
-            Ok(info) => info,
-            Err(err) => {
-                if let Some(main) = self.upgrade_main() {
-                    main.set_status_text(format!("Image probe failed: {err}").into());
+        #[cfg(target_os = "macos")]
+        {
+            self.open_tiled_image(path);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let info = match pipster_image::probe(path) {
+                Ok(info) => info,
+                Err(err) => {
+                    if let Some(main) = self.upgrade_main() {
+                        main.set_status_text(format!("Image probe failed: {err}").into());
+                    }
+                    return;
                 }
-                return;
-            }
-        };
+            };
 
-        if pipster_image::needs_shrink(&info) {
-            #[cfg(target_os = "macos")]
-            {
-                self.open_tiled_image(path);
-            }
-            #[cfg(not(target_os = "macos"))]
-            {
-                match pipster_image::ensure_fit_preview(path, pipster_image::PREVIEW_MAX_PIXEL_SIZE)
-                {
+            if pipster_image::needs_shrink(&info) {
+                match pipster_image::ensure_fit_preview(
+                    path,
+                    pipster_image::PREVIEW_MAX_PIXEL_SIZE,
+                ) {
                     Ok(preview) => {
                         self.spawn_player_ex(Some(&preview.path), Some(path), true, true);
                     }
@@ -241,9 +245,9 @@ impl AppController {
                         }
                     }
                 }
+            } else {
+                self.spawn_player_ex(Some(path), Some(path), true, false);
             }
-        } else {
-            self.spawn_player_ex(Some(path), Some(path), true, false);
         }
     }
 
@@ -513,19 +517,27 @@ pub fn is_probably_image(path: &Path) -> bool {
     extension_is(path, IMAGE_EXTENSIONS)
 }
 
+/// Prefer extension, then file-content sniff so PNG/JPEG with a missing or
+/// wrong suffix still open in the image viewer instead of mpv.
+pub fn looks_like_image(path: &Path) -> bool {
+    if is_probably_image(path) {
+        return true;
+    }
+    // Known video containers win even if ImageIO can read a poster frame.
+    if is_probably_video(path) {
+        return false;
+    }
+    pipster_image::looks_like_image(path)
+}
+
 pub fn is_probably_media(path: &Path) -> bool {
-    is_probably_video(path) || is_probably_image(path)
+    is_probably_video(path) || looks_like_image(path)
 }
 
 pub fn apply_cli_paths(app: &Rc<AppController>, paths: &[PathBuf]) {
     for path in paths {
         if path.is_file() {
-            if is_probably_image(path) || is_probably_video(path) {
-                app.open_media(path);
-            } else {
-                // Unknown extension: still try mpv (CLI passthrough).
-                app.spawn_player(Some(path));
-            }
+            app.open_media(path);
         }
     }
 }

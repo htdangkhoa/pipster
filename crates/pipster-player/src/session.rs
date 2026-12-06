@@ -15,6 +15,12 @@ fn pipster_osc_script() -> PathBuf {
     path
 }
 
+fn pipster_input_conf() -> PathBuf {
+    let path = std::env::temp_dir().join("pipster-input.conf");
+    let _ = fs::write(&path, include_str!("../scripts/input.conf"));
+    path
+}
+
 #[derive(Debug, Error)]
 pub enum MpvSessionError {
     #[error("io error: {0}")]
@@ -66,6 +72,8 @@ impl MpvProcess {
             .arg("--no-osc")
             .arg(format!("--script={}", pipster_osc_script().display()))
             .arg("--script-opts=osc-vidscale=no,osc-scalewindowed=1.35,osc-layout=bottombar,osc-visibility=auto,osc-hidetimeout=2000")
+            // Builtins stay on; this only adds Meta+w → quit for macOS Cmd+W.
+            .arg(format!("--input-conf={}", pipster_input_conf().display()))
             .arg("--no-terminal")
             .stdin(Stdio::null())
             .stdout(Stdio::null())

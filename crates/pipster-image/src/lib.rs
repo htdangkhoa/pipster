@@ -8,6 +8,8 @@ mod imageio;
 mod imageio_stub;
 mod pyramid;
 
+use std::fs::File;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 pub use cache::preview_cache_path;
@@ -64,6 +66,73 @@ pub fn needs_shrink(info: &ImageInfo) -> bool {
         .saturating_mul(info.height as u64)
         .saturating_mul(4);
     rgba > SHRINK_RGBA_BUDGET
+}
+
+/// True if the file starts with a well-known still-image magic header.
+///
+/// Used when the path has a missing/wrong extension (Finder may still show Kind=PNG).
+pub fn sniff_image_magic(path: &Path) -> bool {
+    let mut file = match File::open(path) {
+        Ok(f) => f,
+        Err(_) => return false,
+    };
+    let mut buf = [0u8; 16];
+    let n = match file.read(&mut buf) {
+        Ok(n) => n,
+        Err(_) => return false,
+    };
+    let b = &buf[..n];
+
+    // PNG
+    if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        return true;
+    }
+    // JPEG
+    if b.len() >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF {
+        return true;
+    }
+    // GIF
+    if b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a") {
+        return true;
+    }
+    // BMP
+    if b.starts_with(b"BM") {
+        return true;
+    }
+    // TIFF
+    if b.starts_with(&[0x49, 0x49, 0x2A, 0x00]) || b.starts_with(&[0x4D, 0x4D, 0x00, 0x2A]) {
+        return true;
+    }
+    // WebP: RIFF....WEBP
+    if b.len() >= 12 && b.starts_with(b"RIFF") && &b[8..12] == b"WEBP" {
+        return true;
+    }
+    // HEIC/HEIF/AVIF: ISO BMFF `ftyp` + brand
+    if b.len() >= 12 && &b[4..8] == b"ftyp" {
+        let brand = &b[8..12];
+        if matches!(
+            brand,
+            b"heic" | b"heix" | b"hevc" | b"hevx" | b"mif1" | b"msf1" | b"avif" | b"avis"
+        ) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Content-based image check: magic bytes, then ImageIO probe on macOS.
+pub fn looks_like_image(path: &Path) -> bool {
+    if sniff_image_magic(path) {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        probe(path).is_ok()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
 }
 
 /// Read pixel dimensions from the file header (no full bitmap decode).
@@ -141,6 +210,20 @@ mod tests {
             height: 6000,
             uti: None,
         }));
+    }
+
+    #[test]
+    fn sniffs_png_magic_without_extension() {
+        let dir = std::env::temp_dir().join("pipster-sniff-png");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("noext");
+        std::fs::write(
+            &path,
+            [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0],
+        )
+        .unwrap();
+        assert!(sniff_image_magic(&path));
+        let _ = std::fs::remove_file(&path);
     }
 }
 
