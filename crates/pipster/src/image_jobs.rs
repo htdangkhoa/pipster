@@ -42,11 +42,7 @@ pub fn start_open(source: PathBuf) {
             Ok((root, meta)) => {
                 let root_for_build = root.clone();
                 let source_for_build = source.clone();
-                push(ImageJobEvent::OverviewReady {
-                    source,
-                    root,
-                    meta,
-                });
+                push(ImageJobEvent::OverviewReady { source, root, meta });
                 match pipster_image::continue_pyramid_build(&source_for_build, &root_for_build) {
                     Ok(meta) => push(ImageJobEvent::PyramidComplete {
                         root: root_for_build,

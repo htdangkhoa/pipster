@@ -232,10 +232,8 @@ impl AppController {
             };
 
             if pipster_image::needs_shrink(&info) {
-                match pipster_image::ensure_fit_preview(
-                    path,
-                    pipster_image::PREVIEW_MAX_PIXEL_SIZE,
-                ) {
+                match pipster_image::ensure_fit_preview(path, pipster_image::PREVIEW_MAX_PIXEL_SIZE)
+                {
                     Ok(preview) => {
                         self.spawn_player_ex(Some(&preview.path), Some(path), true, true);
                     }
@@ -264,35 +262,33 @@ impl AppController {
         use crate::image_jobs::ImageJobEvent;
         for event in crate::image_jobs::take() {
             match event {
-                ImageJobEvent::OverviewReady {
-                    source,
-                    root,
-                    meta,
-                } => match crate::image_viewer::open_tiled_window(source.clone(), root, meta) {
-                    Ok(win) => {
-                        self.prefs.borrow_mut().push_recent(source.clone());
-                        prefs::save(&self.prefs.borrow());
-                        menu::refresh_recent(self);
-                        let name = source
-                            .file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_else(|| source.display().to_string());
-                        if let Some(main) = self.upgrade_main() {
-                            main.set_status_text(
+                ImageJobEvent::OverviewReady { source, root, meta } => {
+                    match crate::image_viewer::open_tiled_window(source.clone(), root, meta) {
+                        Ok(win) => {
+                            self.prefs.borrow_mut().push_recent(source.clone());
+                            prefs::save(&self.prefs.borrow());
+                            menu::refresh_recent(self);
+                            let name = source
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| source.display().to_string());
+                            if let Some(main) = self.upgrade_main() {
+                                main.set_status_text(
                                 format!(
                                     "Opened: {name} — scroll zoom · drag pan · 0=fit · resize keeps ratio"
                                 )
                                 .into(),
                             );
+                            }
+                            self.image_windows.borrow_mut().push(win);
                         }
-                        self.image_windows.borrow_mut().push(win);
-                    }
-                    Err(err) => {
-                        if let Some(main) = self.upgrade_main() {
-                            main.set_status_text(format!("Image window failed: {err}").into());
+                        Err(err) => {
+                            if let Some(main) = self.upgrade_main() {
+                                main.set_status_text(format!("Image window failed: {err}").into());
+                            }
                         }
                     }
-                },
+                }
                 ImageJobEvent::PyramidComplete { root, meta } => {
                     for w in self.image_windows.borrow().iter() {
                         if w.pyramid_root == root {
