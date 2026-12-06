@@ -3489,7 +3489,7 @@ dependencies = [
 
 [[package]]
 name = "pipster"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "directories",
  "i-slint-backend-winit",
@@ -3515,14 +3515,14 @@ dependencies = [
 
 [[package]]
 name = "pipster-governor"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "pipster-image"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "directories",
  "objc2-core-foundation",
@@ -3536,7 +3536,7 @@ dependencies = [
 
 [[package]]
 name = "pipster-player"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "parking_lot",
  "pipster-governor",
