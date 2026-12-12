@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod close_hotkey;
 mod file_drop;
 #[cfg(target_os = "macos")]
 mod image_jobs;
@@ -49,9 +51,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Winit's NSApplicationDelegate exists after the first window; install
     // Open With handlers before the run loop delivers the odoc Apple Event.
     macos_open::install();
-    file_drop::install(&main);
+    let app_for_focus = Rc::clone(&app);
+    file_drop::install(&main, move |event| {
+        app_for_focus.on_host_stack_event(event);
+    });
     app.bind_main(&main);
     menu::install(&app);
+    #[cfg(target_os = "macos")]
+    close_hotkey::install(&app);
     install_pending_open_drain(&app);
     main.show()?;
 

@@ -53,6 +53,10 @@ impl PlayerCore {
         self.id
     }
 
+    pub fn pid(&self) -> u32 {
+        self.proc.pid()
+    }
+
     pub fn state(&self) -> CoreState {
         self.state
     }
@@ -101,18 +105,34 @@ impl PlayerCore {
     }
 
     pub fn load(&mut self, path: &Path) -> Result<(), MpvSessionError> {
-        self.load_inner(path, false)
+        self.load_video(path, false)
+    }
+
+    /// Load a video. `loop_file` repeats that file until the window closes.
+    /// mpv's `loop-file=1` plays twice; repeat-one is `inf`.
+    pub fn load_video(&mut self, path: &Path, loop_file: bool) -> Result<(), MpvSessionError> {
+        self.load_inner(path, false, loop_file)
     }
 
     /// Load a still image: keep the frame on screen (mpv defaults to ~1s).
     pub fn load_still(&mut self, path: &Path) -> Result<(), MpvSessionError> {
-        self.load_inner(path, true)
+        self.load_inner(path, true, true)
     }
 
-    fn load_inner(&mut self, path: &Path, still: bool) -> Result<(), MpvSessionError> {
+    fn load_inner(
+        &mut self,
+        path: &Path,
+        still: bool,
+        loop_file: bool,
+    ) -> Result<(), MpvSessionError> {
         if still {
             let _ = self.proc.set_property("loop-file", "inf");
             let _ = self.proc.set_property("image-display-duration", "inf");
+        } else {
+            // Always set it. A recycled mpv process may still be looping a previous file.
+            let _ = self
+                .proc
+                .set_property("loop-file", if loop_file { "inf" } else { "no" });
         }
         self.proc.loadfile(path)?;
         self.path = Some(path.to_path_buf());
@@ -139,6 +159,16 @@ impl PlayerCore {
         Ok(())
     }
 
+    /// Order this window to the front of the floating level.
+    ///
+    /// mpv does not reorder when `ontop` is set to the value it already has,
+    /// and AppKit does not reorder a window whose level did not change.
+    pub fn raise_window(&self) -> Result<(), MpvSessionError> {
+        self.proc.set_property("ontop", "no")?;
+        self.proc.set_property("ontop", "yes")?;
+        Ok(())
+    }
+
     pub fn stop(&mut self) -> Result<(), MpvSessionError> {
         let _ = self.proc.ipc_command(&["stop"]);
         self.state = CoreState::Idle;
@@ -155,6 +185,8 @@ impl PlayerCore {
         self.state = CoreState::Pooled;
         self.playing_since = None;
         self.path = None;
+        // Idle recycled windows should not stay above other apps.
+        let _ = self.proc.set_property("ontop", "no");
     }
 
     /// Recycled cores keep the same OS process; just reset metadata + mute.
@@ -165,6 +197,7 @@ impl PlayerCore {
         self.playing_since = None;
         self.last_activity = Instant::now();
         let _ = self.set_muted(mute);
+        let _ = self.proc.set_property("ontop", "yes");
     }
 
     pub fn idle_for(&self) -> Duration {

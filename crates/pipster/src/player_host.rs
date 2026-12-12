@@ -9,6 +9,8 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+#[cfg(target_os = "macos")]
+use std::time::Duration;
 
 const VIDEO_EXTENSIONS: &[&str] = &[
     "mp4", "mov", "mkv", "webm", "avi", "m4v", "wmv", "flv", "mpeg", "mpg", "ts", "m2ts", "ogv",
@@ -39,6 +41,9 @@ pub struct AppController {
     players: RefCell<HashSet<PlayerId>>,
     #[cfg(target_os = "macos")]
     image_windows: RefCell<Vec<crate::image_viewer::ImageWindow>>,
+    /// Second raise after Mission Control finishes reordering.
+    #[cfg(target_os = "macos")]
+    raise_minis_again: slint::Timer,
     main: RefCell<Option<Weak<MainWindow>>>,
     metrics: bool,
 }
@@ -60,6 +65,8 @@ impl AppController {
             players: RefCell::new(HashSet::new()),
             #[cfg(target_os = "macos")]
             image_windows: RefCell::new(Vec::new()),
+            #[cfg(target_os = "macos")]
+            raise_minis_again: slint::Timer::default(),
             main: RefCell::new(None),
             metrics,
         })
@@ -82,6 +89,13 @@ impl AppController {
         let this = Rc::clone(self);
         main.on_new_empty_player(move || {
             this.spawn_player(None);
+        });
+
+        // Hiding the library window used to leave mpv and image PiPs running.
+        let this = Rc::clone(self);
+        main.window().on_close_requested(move || {
+            this.close_all_windows_public();
+            slint::CloseRequestResponse::HideWindow
         });
 
         self.start_ui_timer();
@@ -133,6 +147,26 @@ impl AppController {
         }
     }
 
+    pub fn loop_file_on_spawn(&self) -> bool {
+        self.prefs.borrow().governor.loop_file_on_spawn
+    }
+
+    pub fn set_loop_file_on_spawn(self: &Rc<Self>, enabled: bool) {
+        {
+            let mut prefs = self.prefs.borrow_mut();
+            prefs.governor.loop_file_on_spawn = enabled;
+            prefs.governor.max_active = pipster_governor::UNLIMITED_ACTIVE;
+            prefs.governor.pause_oldest_when_over_cap = false;
+            self.pool.set_governor_config(prefs.governor.clone());
+            prefs::save(&prefs);
+        }
+        menu::sync_pref_checks(self);
+        if let Some(main) = self.upgrade_main() {
+            let label = if enabled { "On" } else { "Off" };
+            main.set_status_text(format!("Loop File: {label}.").into());
+        }
+    }
+
     pub fn recent_paths(&self) -> Vec<PathBuf> {
         self.prefs.borrow().recent.clone()
     }
@@ -168,9 +202,200 @@ impl AppController {
             }
         }
         self.refresh_main_counters();
+        #[cfg(target_os = "macos")]
+        self.drop_host_to_normal_if_no_minis();
         if let Some(main) = self.upgrade_main() {
             main.set_status_text("Closed all windows.".into());
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn pool_handle(&self) -> PlayerCorePool {
+        self.pool.clone()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn mpv_pids(&self) -> Vec<u32> {
+        self.pool.pids()
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn quit_mpv(&self, pid: u32) -> bool {
+        let closed = self.pool.quit_pid(pid);
+        if closed {
+            self.refresh_main_counters();
+            self.drop_host_to_normal_if_no_minis();
+        }
+        closed
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn image_window_numbers(&self) -> Vec<i64> {
+        self.image_windows
+            .borrow()
+            .iter()
+            .map(|w| w.window.windowNumber() as i64)
+            .collect()
+    }
+
+    /// Keep PiPs above other apps, and let the library window come in front of them.
+    pub fn on_host_stack_event(self: &Rc<Self>, event: crate::file_drop::HostStackEvent) {
+        #[cfg(target_os = "macos")]
+        {
+            use crate::file_drop::HostStackEvent;
+            match event {
+                HostStackEvent::Show => {
+                    self.raise_minis_if_buried();
+                    if self.host_window_is_focused() {
+                        self.bring_host_to_front();
+                    }
+                    self.schedule_raise_mini_windows();
+                }
+                HostStackEvent::Click => self.bring_host_to_front(),
+                HostStackEvent::Blur => self.lower_host_if_app_inactive(),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = event;
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn raise_mini_windows_now(&self) {
+        self.raise_minis_if_buried();
+        if self.host_window_is_focused() {
+            self.bring_host_to_front();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn raise_minis_if_buried(&self) {
+        let mpv: HashSet<u32> = self.pool.active_pids().into_iter().collect();
+        let images: HashSet<i64> = self.image_window_numbers().into_iter().collect();
+        if !crate::close_hotkey::any_mini_buried(&mpv, &images, self.host_window_number()) {
+            return;
+        }
+        self.pool.raise_active_windows();
+        for win in self.image_windows.borrow().iter() {
+            win.raise_above_others();
+        }
+    }
+
+    /// PiPs use the floating level, so a normal library window can never pass them.
+    /// Match that level and order this window to the front of it.
+    #[cfg(target_os = "macos")]
+    fn bring_host_to_front(&self) {
+        if !self.has_open_minis() {
+            return;
+        }
+        self.with_host_ns_window(|window| {
+            window.setLevel(objc2_app_kit::NSFloatingWindowLevel);
+            // Floating level is left out of Mission Control unless this is set.
+            crate::image_viewer::keep_in_mission_control(window);
+            window.orderFront(None);
+        });
+    }
+
+    #[cfg(target_os = "macos")]
+    fn lower_host_if_app_inactive(&self) {
+        if Self::host_app_is_active() {
+            return;
+        }
+        self.with_host_ns_window(|window| {
+            window.setLevel(objc2_app_kit::NSNormalWindowLevel);
+            crate::image_viewer::keep_in_mission_control(window);
+        });
+    }
+
+    #[cfg(target_os = "macos")]
+    fn drop_host_to_normal_if_no_minis(&self) {
+        if self.has_open_minis() {
+            return;
+        }
+        self.with_host_ns_window(|window| {
+            window.setLevel(objc2_app_kit::NSNormalWindowLevel);
+            crate::image_viewer::keep_in_mission_control(window);
+        });
+    }
+
+    #[cfg(target_os = "macos")]
+    fn has_open_minis(&self) -> bool {
+        !self.pool.active_pids().is_empty() || !self.image_windows.borrow().is_empty()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn host_window_number(&self) -> Option<i64> {
+        self.with_host_ns_window(|window| window.windowNumber() as i64)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn with_host_ns_window<T>(&self, f: impl FnOnce(&objc2_app_kit::NSWindow) -> T) -> Option<T> {
+        use objc2_app_kit::NSView;
+        use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use slint::winit_030::WinitWindowAccessor;
+
+        let main = self.upgrade_main()?;
+        main.window()
+            .with_winit_window(|window| {
+                let handle = window.window_handle().ok()?;
+                let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
+                    return None;
+                };
+                let view = unsafe { &*appkit.ns_view.as_ptr().cast::<NSView>() };
+                let ns_window = view.window()?;
+                Some(f(&ns_window))
+            })
+            .flatten()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn schedule_raise_mini_windows(self: &Rc<Self>) {
+        let app = Rc::downgrade(self);
+        self.raise_minis_again.start(
+            slint::TimerMode::SingleShot,
+            Duration::from_millis(450),
+            move || {
+                let Some(app) = app.upgrade() else {
+                    return;
+                };
+                if app.host_window_is_focused() {
+                    app.raise_mini_windows_now();
+                }
+            },
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    fn host_app_is_active() -> bool {
+        let Some(mtm) = objc2::MainThreadMarker::new() else {
+            return true;
+        };
+        objc2_app_kit::NSApplication::sharedApplication(mtm).isActive()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn host_window_is_focused(&self) -> bool {
+        use slint::winit_030::WinitWindowAccessor;
+        self.upgrade_main()
+            .and_then(|main| main.window().with_winit_window(|window| window.has_focus()))
+            .unwrap_or(false)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn close_image_window(&self, number: i64) -> bool {
+        let mut windows = self.image_windows.borrow_mut();
+        let Some(pos) = windows
+            .iter()
+            .position(|w| w.window.windowNumber() as i64 == number)
+        else {
+            return false;
+        };
+        let window = windows.remove(pos).window;
+        drop(windows);
+        window.close();
+        self.drop_host_to_normal_if_no_minis();
+        true
     }
 
     /// Check GitHub Releases for a newer build.
@@ -339,19 +564,18 @@ impl AppController {
             return;
         }
 
-        {
-            let prefs = self.prefs.borrow();
-            let _ = self.pool.with_core_mut(id, |c| {
-                let _ = c.set_muted(prefs.governor.mute_on_spawn);
-            });
-        }
+        let mute = self.prefs.borrow().governor.mute_on_spawn;
+        let loop_file = self.prefs.borrow().governor.loop_file_on_spawn;
+        let _ = self.pool.with_core_mut(id, |c| {
+            let _ = c.set_muted(mute);
+        });
 
         if let Some(path) = load_path {
             let load_result = self.pool.with_core_mut(id, |c| {
                 if still {
                     c.load_still(path)
                 } else {
-                    c.load(path)
+                    c.load_video(path, loop_file)
                 }
             });
             match load_result {

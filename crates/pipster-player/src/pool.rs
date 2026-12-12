@@ -134,6 +134,42 @@ impl PlayerCorePool {
         self.inner.lock().active.iter().map(|c| c.id()).collect()
     }
 
+    pub fn pids(&self) -> Vec<u32> {
+        let inner = self.inner.lock();
+        inner
+            .active
+            .iter()
+            .chain(inner.pooled.iter())
+            .map(|c| c.pid())
+            .collect()
+    }
+
+    pub fn active_pids(&self) -> Vec<u32> {
+        self.inner.lock().active.iter().map(|c| c.pid()).collect()
+    }
+
+    /// Re-apply floating level so Mission Control cannot leave players under another app.
+    pub fn raise_active_windows(&self) {
+        let inner = self.inner.lock();
+        for core in &inner.active {
+            let _ = core.raise_window();
+        }
+    }
+
+    /// Quit the mpv process that owns `pid`, if it is one of ours.
+    pub fn quit_pid(&self, pid: u32) -> bool {
+        let mut inner = self.inner.lock();
+        if let Some(pos) = inner.active.iter().position(|c| c.pid() == pid) {
+            inner.active.remove(pos);
+            return true;
+        }
+        if let Some(pos) = inner.pooled.iter().position(|c| c.pid() == pid) {
+            inner.pooled.remove(pos);
+            return true;
+        }
+        false
+    }
+
     pub fn release(&self, id: PlayerId) -> bool {
         let mut inner = self.inner.lock();
         let Some(pos) = inner.active.iter().position(|c| c.id() == id) else {

@@ -66,13 +66,20 @@ impl MpvProcess {
             // Hide each mpv subprocess from the Dock — Pipster is the app;
             // mpv windows are just player surfaces.
             .arg("--macos-app-activation-policy=accessory")
+            // Accessory mpv has no menu bar. Default menu shortcuts still
+            // swallow Cmd+W inside mpv and never forward it to input.conf.
+            .arg("--macos-menu-shortcuts=no")
+            // Floating level, above normal apps. Mission Control raises only
+            // the window you click, which leaves a normal-level player under
+            // the next app (Chrome). Same idea as Safari PiP.
+            .arg("--ontop=yes")
             .arg("--title=Pipster")
             .arg("--osd-scale-by-window=no")
             .arg("--osd-scale=1.35")
             .arg("--no-osc")
             .arg(format!("--script={}", pipster_osc_script().display()))
             .arg("--script-opts=osc-vidscale=no,osc-scalewindowed=1.35,osc-layout=bottombar,osc-visibility=auto,osc-hidetimeout=2000")
-            // Builtins stay on; this only adds Meta+w → quit for macOS Cmd+W.
+            // Builtins stay on. input.conf adds Cmd+W / Cmd+Shift+W → quit.
             .arg(format!("--input-conf={}", pipster_input_conf().display()))
             .arg("--no-terminal")
             .stdin(Stdio::null())
@@ -121,6 +128,10 @@ impl MpvProcess {
         let _ = self.ipc_command(&["quit"]);
         let _ = self.child.wait();
         let _ = fs::remove_file(&self.ipc_path);
+    }
+
+    pub fn pid(&self) -> u32 {
+        self.child.id()
     }
 
     pub fn is_running(&mut self) -> bool {

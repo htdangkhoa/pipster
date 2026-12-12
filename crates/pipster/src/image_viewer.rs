@@ -12,8 +12,9 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::Bool;
 use objc2::{define_class, msg_send, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSCompositingOperation, NSEvent, NSEventModifierFlags, NSImage,
-    NSScreen, NSView, NSWindow, NSWindowStyleMask,
+    NSBackingStoreType, NSColor, NSCompositingOperation, NSEvent, NSEventModifierFlags,
+    NSFloatingWindowLevel, NSImage, NSScreen, NSView, NSWindow, NSWindowCollectionBehavior,
+    NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use pipster_image::PyramidMeta;
@@ -387,8 +388,11 @@ impl PipsterImageContentView {
         if !(cmd_w || escape) {
             return false;
         }
+        // `performClose:` from inside `performKeyEquivalent:` is a no-op:
+        // AppKit is already inside the Cmd+W handler, so the simulated close
+        // button click never lands. `close` actually orders the window out.
         if let Some(window) = self.window() {
-            window.performClose(None);
+            window.close();
         }
         true
     }
@@ -546,6 +550,10 @@ pub fn open_tiled_window(
     content.configure(pyramid_root.clone(), meta, name);
 
     window.setContentView(Some(&*content));
+    // Above other apps, same as the mpv players. Mission Control would
+    // otherwise leave this window under whichever app was frontmost.
+    window.setLevel(NSFloatingWindowLevel);
+    keep_in_mission_control(&window);
     window.makeKeyAndOrderFront(None);
     let _ = window.makeFirstResponder(Some(&*content));
     content.setNeedsDisplay(true);
@@ -567,4 +575,25 @@ impl ImageWindow {
     pub fn is_visible(&self) -> bool {
         self.window.isVisible()
     }
+
+    /// Pull this PiP to the front of the floating level without taking key focus.
+    pub fn raise_above_others(&self) {
+        if self.window.isMiniaturized() || !self.window.isVisible() {
+            return;
+        }
+        self.window.setLevel(NSFloatingWindowLevel);
+        keep_in_mission_control(&self.window);
+        self.window.orderFrontRegardless();
+    }
+}
+
+/// Floating level is omitted from Mission Control unless the window is managed.
+pub(crate) fn keep_in_mission_control(window: &NSWindow) {
+    let mut behavior = window.collectionBehavior();
+    behavior.remove(NSWindowCollectionBehavior::Transient);
+    behavior.remove(NSWindowCollectionBehavior::Stationary);
+    behavior.insert(NSWindowCollectionBehavior::Managed);
+    behavior.remove(NSWindowCollectionBehavior::IgnoresCycle);
+    behavior.insert(NSWindowCollectionBehavior::ParticipatesInCycle);
+    window.setCollectionBehavior(behavior);
 }

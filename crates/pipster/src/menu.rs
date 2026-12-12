@@ -20,6 +20,7 @@ enum MenuAction {
     OpenRecent(PathBuf),
     ClearRecent,
     ToggleMuteOnSpawn,
+    ToggleLoopFile,
 }
 
 /// Action map is shared with the muda event thread (`Send`). Submenu/Menu stay
@@ -29,6 +30,7 @@ type ActionMap = Arc<Mutex<HashMap<MenuId, MenuAction>>>;
 struct MenuUi {
     recent_submenu: Submenu,
     mute_on_spawn: CheckMenuItem,
+    loop_file: CheckMenuItem,
     actions: ActionMap,
 }
 
@@ -40,6 +42,8 @@ pub fn install(app: &Rc<AppController>) {
     let menu = Menu::new();
     let app_menu = Submenu::new("Pipster", true);
     let file_menu = Submenu::new("File", true);
+    let settings_menu = Submenu::new("Settings", true);
+    let video_menu = Submenu::new("Video", true);
     let recent_submenu = Submenu::new("Open Recent", true);
 
     let open = MenuItem::new(
@@ -52,12 +56,15 @@ pub fn install(app: &Rc<AppController>) {
         true,
         Some(Accelerator::new(Modifiers::META, Code::KeyN)),
     );
-    // System Close (⌘W) → performClose: on the key window (image PiP / main).
+    // System Close (⌘W) → performClose: on Pipster's key window (the library).
+    // Floating PiP windows are closed by `close_hotkey` so this item does not
+    // swallow Cmd+W while a player is the frontmost window.
     let close_window = PredefinedMenuItem::close_window(None);
     let close_all_windows = MenuItem::new("Close All Windows", true, None);
     let check_updates = MenuItem::new("Check for Updates…", true, None);
 
     let mute_on_spawn = CheckMenuItem::new("Mute on Spawn", true, app.mute_on_spawn(), None);
+    let loop_file = CheckMenuItem::new("Loop File", true, app.loop_file_on_spawn(), None);
 
     let actions: ActionMap = Arc::new(Mutex::new(HashMap::new()));
     {
@@ -67,6 +74,7 @@ pub fn install(app: &Rc<AppController>) {
         map.insert(close_all_windows.id().clone(), MenuAction::CloseAllWindows);
         map.insert(check_updates.id().clone(), MenuAction::CheckUpdates);
         map.insert(mute_on_spawn.id().clone(), MenuAction::ToggleMuteOnSpawn);
+        map.insert(loop_file.id().clone(), MenuAction::ToggleLoopFile);
     }
 
     let _ = app_menu.append_items(&[
@@ -97,7 +105,10 @@ pub fn install(app: &Rc<AppController>) {
         &close_all_windows,
     ]);
 
-    let _ = menu.append_items(&[&app_menu, &file_menu]);
+    let _ = video_menu.append_items(&[&loop_file]);
+    let _ = settings_menu.append_items(&[&video_menu]);
+
+    let _ = menu.append_items(&[&app_menu, &file_menu, &settings_menu]);
 
     // Leak so Drop does not clear NSApp.mainMenu.
     let menu: &'static Menu = Box::leak(Box::new(menu));
@@ -110,6 +121,7 @@ pub fn install(app: &Rc<AppController>) {
         *slot.borrow_mut() = Some(MenuUi {
             recent_submenu,
             mute_on_spawn,
+            loop_file,
             actions: Arc::clone(&actions),
         });
     });
@@ -141,6 +153,11 @@ pub fn install(app: &Rc<AppController>) {
                         if let Some(checked) = pref_check_state(|ui| ui.mute_on_spawn.is_checked())
                         {
                             app.set_mute_on_spawn(checked);
+                        }
+                    }
+                    MenuAction::ToggleLoopFile => {
+                        if let Some(checked) = pref_check_state(|ui| ui.loop_file.is_checked()) {
+                            app.set_loop_file_on_spawn(checked);
                         }
                     }
                 }
@@ -195,6 +212,7 @@ pub fn sync_pref_checks(app: &AppController) {
     MENU_UI.with(|slot| {
         if let Some(ui) = slot.borrow().as_ref() {
             ui.mute_on_spawn.set_checked(app.mute_on_spawn());
+            ui.loop_file.set_checked(app.loop_file_on_spawn());
         }
     });
 }
