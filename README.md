@@ -61,8 +61,8 @@ Packaged builds check [GitHub Releases](https://github.com/htdangkhoa/pipster/re
 
 ```bash
 # cut a release
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 ## Bake-off
